@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { Stadium } from './Stadium'
 import { Player } from './Player'
 import { Ball } from './Ball'
+import { FXSystem } from './FXSystem'
 import { useGameStore } from '../store'
 import { PITCH, PLAYER, BALL, BLUE_FORMATION, RED_FORMATION } from '../constants'
 
@@ -36,10 +37,17 @@ export function GameScene({ inputRef, audioRef }) {
   const kickoffOwnerRef = useRef('blue')
   const camTarget = useRef(new THREE.Vector3(0, 0, 0))
   const aiSwitchTimer = useRef(0)
+  const fxRef = useRef(null)
+  const goalShakeRef = useRef(0)
+  const trailTimer = useRef(0)
+  const controlledRef = useRef(null)
 
   const phase = useGameStore((s) => s.phase)
   const kickTick = useGameStore((s) => s.kickTick)
   const controlledId = useGameStore((s) => s.controlledId)
+  const visualPreset = useGameStore((s) => s.visualPreset)
+  const cameraZoom = useGameStore((s) => s.cameraZoom)
+  const quality = useGameStore((s) => s.quality)
 
   const initialPlayers = useMemo(() => {
     const blue = BLUE_FORMATION.map((d) => makePlayerState(d, 'blue'))
@@ -110,7 +118,7 @@ export function GameScene({ inputRef, audioRef }) {
     }
   }, [phase])
 
-  function kickBall(fromPos, dir, power, lift = 0) {
+  function kickBall(fromPos, dir, power, lift = 0, fxKind = 'pass', team = 'blue') {
     const v = ballVel.current
     const n = dir.clone()
     n.y = 0
@@ -122,6 +130,20 @@ export function GameScene({ inputRef, audioRef }) {
       ballRef.current.position.x = fromPos.x + n.x * 0.8
       ballRef.current.position.z = fromPos.z + n.z * 0.8
       ballRef.current.position.y = Math.max(BALL.radius, ballRef.current.position.y)
+    }
+    if (fxRef.current) {
+      const accent = team === 'blue' ? '#6ec1ff' : '#ff8b7b'
+      const bx = ballRef.current.position.x
+      const bz = ballRef.current.position.z
+      fxRef.current.kickFlash()
+      if (fxKind === 'shot') {
+        fxRef.current.burst({ x: bx, y: 0.25, z: bz, count: 22, color: '#f5c518', speed: 3.5, up: 2.2, size: 0.13, life: 0.7 })
+        fxRef.current.burst({ x: fromPos.x, y: 0.1, z: fromPos.z, count: 14, color: '#4fbf4f', speed: 2, up: 1.4, life: 0.6 })
+      } else if (fxKind === 'curve') {
+        fxRef.current.burst({ x: bx, y: 0.25, z: bz, count: 16, color: '#8be9ff', speed: 2.8, up: 1.6, life: 0.7 })
+      } else if (fxKind === 'pass') {
+        fxRef.current.burst({ x: bx, y: 0.2, z: bz, count: 8, color: accent, speed: 1.3, up: 0.6, size: 0.09, life: 0.35 })
+      }
     }
     if (audioRef.current) audioRef.current.kick()
   }
@@ -278,7 +300,7 @@ export function GameScene({ inputRef, audioRef }) {
       if (distToGoal < 14) {
         const aimX = clamp((Math.random() - 0.5) * 3.5, -2.5, 2.5)
         const dir = new THREE.Vector3(aimX - p.pos.x * 0.1, 0, attackGoalZ - p.pos.z).normalize()
-        kickBall(p.pos, dir, BALL.shotPower + Math.random() * 2, 0.5 + Math.random() * 1.5)
+        kickBall(p.pos, dir, BALL.shotPower + Math.random() * 2, 0.5 + Math.random() * 1.5, Math.random() > 0.6 ? 'curve' : 'shot', p.team)
         p.action = 'kick'
         p.actionTime = 0.3
       } else {
@@ -294,7 +316,7 @@ export function GameScene({ inputRef, audioRef }) {
         }
         if (passTarget && Math.random() > 0.25) {
           const dir = new THREE.Vector3(passTarget.pos.x - p.pos.x, 0, passTarget.pos.z - p.pos.z).normalize()
-          kickBall(p.pos, dir, BALL.passPower + Math.min(4, p.pos.distanceTo(passTarget.pos) * 0.3), 0.2)
+          kickBall(p.pos, dir, BALL.passPower + Math.min(4, p.pos.distanceTo(passTarget.pos) * 0.3), 0.2, 'pass', p.team)
         } else {
           const dir = new THREE.Vector3((Math.random() - 0.5) * 0.5, 0, goalDir).normalize()
           kickBall(p.pos, dir, 4.5, 0)
@@ -368,7 +390,7 @@ export function GameScene({ inputRef, audioRef }) {
       if (attackGoalZ - p.pos.z < 14) {
         const aimX = clamp((Math.random() - 0.5) * 3, -2.5, 2.5)
         const dir = new THREE.Vector3(aimX - p.pos.x * 0.1, 0, attackGoalZ - p.pos.z).normalize()
-        kickBall(p.pos, dir, BALL.shotPower + 1, 1)
+        kickBall(p.pos, dir, BALL.shotPower + 1, 1, 'shot', 'blue')
         p.action = 'kick'; p.actionTime = 0.25
       } else {
         const dir = new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, 1).normalize()
@@ -442,6 +464,7 @@ export function GameScene({ inputRef, audioRef }) {
 
     if (s.phase === 'playing') {
       const controlled = players.find((p) => p.id === s.controlledId) || players.find((p) => p.team === 'blue' && p.role === 'MID')
+      controlledRef.current = controlled
       if (controlled) {
         updateHuman(controlled, dt)
         const dBall = controlled.pos.distanceTo(ballPos)
@@ -472,10 +495,10 @@ export function GameScene({ inputRef, audioRef }) {
             if (target && bestScore > -0.2) {
               dir = new THREE.Vector3(target.pos.x - controlled.pos.x, 0, target.pos.z - controlled.pos.z).normalize()
               const dist = controlled.pos.distanceTo(target.pos)
-              kickBall(controlled.pos, dir, clamp(dist * 0.7 + 4, 6, 12), 0.3)
+              kickBall(controlled.pos, dir, clamp(dist * 0.7 + 4, 6, 12), 0.3, 'pass', 'blue')
             } else {
               dir = new THREE.Vector3(Math.sin(controlled.rot), 0, Math.cos(controlled.rot))
-              kickBall(controlled.pos, dir, BALL.passPower, 0.3)
+              kickBall(controlled.pos, dir, BALL.passPower, 0.3, 'pass', 'blue')
             }
             controlled.action = 'kick'
             controlled.actionTime = 0.25
@@ -484,7 +507,7 @@ export function GameScene({ inputRef, audioRef }) {
             const dir = new THREE.Vector3(Math.sin(controlled.rot), 0, Math.cos(controlled.rot))
             const toGoal = new THREE.Vector3(-controlled.pos.x, 0, PITCH.halfL - controlled.pos.z).normalize()
             dir.lerp(toGoal, 0.25).normalize()
-            kickBall(controlled.pos, dir, BALL.shotPower + (inp.sprint ? 2 : 0), 1.2)
+            kickBall(controlled.pos, dir, BALL.shotPower + (inp.sprint ? 2 : 0), 1.2, inp.sprint ? 'shot' : 'curve', 'blue')
             controlled.action = 'kick'
             controlled.actionTime = 0.25
           }
@@ -543,6 +566,8 @@ export function GameScene({ inputRef, audioRef }) {
           if (goalCooldownRef.current <= 0) {
             goalCooldownRef.current = 5
             s.scoreGoal('red')
+            goalShakeRef.current = 0.6
+            if (fxRef.current) { fxRef.current.goalRing(0, -PITCH.halfL, '#ff6b5b'); fxRef.current.burst({ x: 0, y: 1, z: -PITCH.halfL + 1, count: 60, color: '#f5c518', speed: 5, up: 4, size: 0.18, life: 1.4 }) }
             if (audioRef.current) { audioRef.current.goal(); audioRef.current.crowd() }
           }
           bv.z *= -0.3
@@ -557,6 +582,9 @@ export function GameScene({ inputRef, audioRef }) {
           if (goalCooldownRef.current <= 0) {
             goalCooldownRef.current = 5
             s.scoreGoal('blue')
+            goalShakeRef.current = 0.6
+            if (fxRef.current) { fxRef.current.goalRing(0, PITCH.halfL, '#f5c518'); fxRef.current.burst({ x: 0, y: 1, z: PITCH.halfL - 1, count: 60, color: '#f5c518', speed: 5, up: 4, size: 0.18, life: 1.4 }) }
+            for (const p of players) if (p.team === 'blue') { p.action = 'celebrate'; p.actionTime = 1.8 }
             if (audioRef.current) { audioRef.current.goal(); audioRef.current.crowd() }
           }
           bv.z *= -0.3
@@ -602,35 +630,57 @@ export function GameScene({ inputRef, audioRef }) {
       ballPos.z += ballVel.current.z * dt
     }
 
+    if (fxRef.current) {
+      trailTimer.current -= dt
+      const bs = ballVel.current.length()
+      if (s.phase === 'playing' && bs > 6 && trailTimer.current <= 0) {
+        trailTimer.current = 0.025
+        const col = bs > 12 ? '#f5c518' : '#7fd7ff'
+        fxRef.current.trailPoint(ballPos.x, ballPos.y, ballPos.z, col)
+      }
+      if (s.phase === 'playing' && inp.sprint && controlledRef.current && Math.random() < 0.3) {
+        const c = controlledRef.current
+        fxRef.current.burst({ x: c.pos.x, y: 0.06, z: c.pos.z, count: 2, color: '#7dbf5c', speed: 0.8, up: 0.5, size: 0.09, life: 0.4 })
+      }
+    }
+
+    const z = cameraZoom || 1
+    goalShakeRef.current = Math.max(0, goalShakeRef.current - dt)
+    const shake = goalShakeRef.current > 0 ? goalShakeRef.current * 0.35 : 0
     camTarget.current.x = lerp(camTarget.current.x, clamp(ballPos.x, -6, 6), 0.06)
     camTarget.current.z = lerp(camTarget.current.z, clamp(ballPos.z, -8, 8), 0.06)
-    const desiredCam = new THREE.Vector3(camTarget.current.x, 26, camTarget.current.z + 22)
+    const desiredCam = new THREE.Vector3(
+      camTarget.current.x + (Math.random() - 0.5) * shake,
+      26 * z,
+      camTarget.current.z + 22 * z
+    )
     camera.position.lerp(desiredCam, 0.08)
     camera.lookAt(camTarget.current.x, 0, camTarget.current.z)
   })
 
   return (
     <>
-      <color attach="background" args={['#0a1f3a']} />
-      <fog attach="fog" args={['#0a1f3a', 35, 90]} />
+      <color attach="background" args={[visualPreset === 'day' ? '#8ccbf5' : '#050e20']} />
+      <fog attach="fog" args={[visualPreset === 'day' ? '#c5e6ff' : '#06142b', 40, 110]} />
 
-      <ambientLight intensity={0.45} color="#bcd4ff" />
+      <ambientLight intensity={visualPreset === 'day' ? 1.25 : 0.7} color={visualPreset === 'day' ? '#ffffff' : '#5c82cf'} />
       <directionalLight
-        position={[10, 30, 10]}
-        intensity={1.1}
-        color="#fff6d5"
+        position={[12, 32, 14]}
+        intensity={visualPreset === 'day' ? 2.6 : 1.0}
+        color={visualPreset === 'day' ? '#fff8e0' : '#8fb0ff'}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={quality === 'high' ? 2048 : 1024}
+        shadow-mapSize-height={quality === 'high' ? 2048 : 1024}
         shadow-camera-left={-30}
         shadow-camera-right={30}
         shadow-camera-top={30}
         shadow-camera-bottom={-30}
       />
-      <hemisphereLight args={['#7fb0ff', '#1a5a1a', 0.35]} />
+      <hemisphereLight args={visualPreset === 'day' ? ['#e8f6ff', '#56b03f', 0.85] : ['#3a63b5', '#0d2b16', 0.55]} />
 
-      <Stadium />
+      <Stadium preset={visualPreset} />
       <Ball ballRef={ballRef} />
+      <FXSystem fxRef={fxRef} ballRef={ballRef} />
 
       {initialPlayers.map((p) => (
         <Player

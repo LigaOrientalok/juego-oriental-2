@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { Match } from './game/Match'
+import { useGameStore } from './game/store'
 import './App.css'
 
 export default function App() {
   const [screen, setScreen] = useState('menu')
   const [matchKey, setMatchKey] = useState(0)
+  const visualPreset = useGameStore((s) => s.visualPreset)
+  const setVisualPreset = useGameStore((s) => s.setVisualPreset)
+  const quality = useGameStore((s) => s.quality)
+  const setQuality = useGameStore((s) => s.setQuality)
 
   const startMatch = () => {
     setMatchKey((k) => k + 1)
@@ -24,7 +29,19 @@ export default function App() {
           <span className="title-white">FOOTBALL</span>
           <span className="title-yellow">UNIVERSE</span>
         </h1>
-        <p className="menu-sub">Fútbol arcade 3D · 5 vs 5 · Prototipo jugable</p>
+        <p className="menu-sub">Fútbol arcade 3D · 5 vs 5 · Visual Identity 2.1</p>
+        <div className="selector-block">
+          <div className="selector-label">AMBIENTE DEL ESTADIO</div>
+          <div className="selector-row">
+            <button className={`sel-btn ${visualPreset === 'day' ? 'active' : ''}`} onClick={() => setVisualPreset('day')}>☀ DÍA</button>
+            <button className={`sel-btn ${visualPreset === 'night' ? 'active' : ''}`} onClick={() => setVisualPreset('night')}>◐ NOCHE</button>
+          </div>
+          <div className="selector-label" style={{ marginTop: 14 }}>CALIDAD / RENDIMIENTO</div>
+          <div className="selector-row">
+            <button className={`sel-btn ${quality === 'high' ? 'active' : ''}`} onClick={() => setQuality('high')}>ALTA</button>
+            <button className={`sel-btn ${quality === 'medium' ? 'active' : ''}`} onClick={() => setQuality('medium')}>MÓVIL</button>
+          </div>
+        </div>
         <div className="menu-features">
           <div className="feature"><span className="dot dot-blue" />Equipo Azul (vos)</div>
           <div className="feature"><span className="dot dot-red" />Equipo Rojo (CPU)</div>
@@ -32,7 +49,7 @@ export default function App() {
         </div>
         <button className="btn-primary" onClick={startMatch}>JUGAR PARTIDO</button>
         <p className="menu-controls">
-          WASD mover · Shift sprint · Espacio pasar / rematar · E cambiar jugador
+          WASD mover · Shift sprint · Espacio/X remate · Z/C pase · E/Q cambiar · +/- zoom
         </p>
       </div>
       <div className="menu-footer">Azul · Blanco · Amarillo — La pasión del barrio en 3D</div>

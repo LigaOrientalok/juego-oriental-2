@@ -10,10 +10,17 @@ export const useGameStore = create((set) => ({
   goalMessage: null,
   winner: null,
   kickTick: 0,
+  // Visual identity 2.1
+  visualPreset: 'night', // day | night
+  cameraZoom: 1,
+  quality: 'high', // high | medium
 
   setPhase: (phase) => set({ phase }),
   setTimeLeft: (timeLeft) => set({ timeLeft }),
   setControlledId: (controlledId) => set({ controlledId }),
+  setVisualPreset: (visualPreset) => set({ visualPreset }),
+  setCameraZoom: (cameraZoom) => set({ cameraZoom }),
+  setQuality: (quality) => set({ quality }),
   scoreGoal: (team) =>
     set((s) => ({
       scoreBlue: s.scoreBlue + (team === 'blue' ? 1 : 0),
@@ -35,7 +42,7 @@ export const useGameStore = create((set) => ({
       kickTick: s.kickTick + 1,
     })),
   resetMatch: () =>
-    set({
+    set((s) => ({
       phase: 'kickoff',
       timeLeft: MATCH_DURATION,
       scoreBlue: 0,
@@ -43,6 +50,6 @@ export const useGameStore = create((set) => ({
       controlledId: 'b3',
       goalMessage: null,
       winner: null,
-      kickTick: 0,
-    }),
+      kickTick: s.kickTick + 1,
+    })),
 }))

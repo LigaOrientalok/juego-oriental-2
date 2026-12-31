@@ -36,6 +36,14 @@ export function Match({ onExit, onRematch }) {
       if (k === ' ' || k === 'x') { if (!inp.shootHeld) inp.shoot = true; inp.shootHeld = true }
       if (k === 'e' || k === 'q') { if (!inp.switchHeld) inp.switch = true; inp.switchHeld = true }
       if (k === 'z' || k === 'c') { if (!inp.passHeld) inp.pass = true; inp.passHeld = true }
+      if (k === '+' || k === '=') {
+        const s = useGameStore.getState()
+        s.setCameraZoom(Math.min(1.4, +(s.cameraZoom + 0.1).toFixed(2)))
+      }
+      if (k === '-' || k === '_') {
+        const s = useGameStore.getState()
+        s.setCameraZoom(Math.max(0.75, +(s.cameraZoom - 0.1).toFixed(2)))
+      }
     }
     const up = (e) => {
       const k = e.key.toLowerCase()
@@ -60,7 +68,7 @@ export function Match({ onExit, onRematch }) {
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#061225' }}
       onPointerDown={ensureAudio}>
-      <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0, 28, 28], fov: 38, near: 0.1, far: 200 }}>
+      <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 28, 28], fov: 38, near: 0.1, far: 200 }}>
         <Suspense fallback={null}>
           <GameScene inputRef={inputRef} audioRef={audioRef} />
         </Suspense>

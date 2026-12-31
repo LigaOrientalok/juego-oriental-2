@@ -62,10 +62,46 @@
 .title-yellow { display: block; color: #f5c518; }
 
 .menu-sub {
-  margin: 0 0 28px;
+  margin: 0 0 20px;
   color: #b9cbea;
   font-size: 16px;
   letter-spacing: 1px;
+}
+
+.selector-block {
+  margin: 0 0 24px;
+  padding: 16px 18px;
+  background: rgba(4, 14, 30, 0.55);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+}
+.selector-label {
+  color: #f5c518;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+}
+.selector-row { display: flex; justify-content: center; gap: 10px; }
+.sel-btn {
+  flex: 1;
+  max-width: 180px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(30, 70, 130, 0.35);
+  color: #d4e2f8;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 1px;
+  pointer-events: auto;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.sel-btn.active {
+  background: #f5c518;
+  color: #0a1e3d;
+  border-color: #f5c518;
+  box-shadow: 0 0 14px rgba(245,197,24,0.35);
 }
 
 .menu-features {

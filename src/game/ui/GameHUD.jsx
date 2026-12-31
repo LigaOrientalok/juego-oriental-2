@@ -49,6 +49,9 @@ export function GameHUD({ onExit, onRematch, inputRef }) {
   const goalMessage = useGameStore((s) => s.goalMessage)
   const winner = useGameStore((s) => s.winner)
   const controlledId = useGameStore((s) => s.controlledId)
+  const visualPreset = useGameStore((s) => s.visualPreset)
+  const cameraZoom = useGameStore((s) => s.cameraZoom)
+  const setVisualPreset = useGameStore((s) => s.setVisualPreset)
 
   const [showGoal, setShowGoal] = useState(false)
   useEffect(() => {
@@ -91,6 +94,15 @@ export function GameHUD({ onExit, onRematch, inputRef }) {
         <span style={{ color: '#f5c518', fontWeight: 800 }}>●</span> CONTROL: {controlledId.toUpperCase()}
       </div>
 
+      <div style={envBadgeStyle}>
+        <button
+          style={envToggle}
+          onClick={(e) => { setVisualPreset(visualPreset === 'day' ? 'night' : 'day'); e.currentTarget.blur() }}
+          title="Cambiar ambiente día/noche"
+        >{visualPreset === 'day' ? '☀ DÍA' : '◐ NOCHE'}</button>
+        <span style={zoomLabel}>ZOOM {cameraZoom.toFixed(1)}x</span>
+      </div>
+
       {!isMobile && (
         <div style={controlsStyle}>
           <span>WASD mover</span>
@@ -98,6 +110,7 @@ export function GameHUD({ onExit, onRematch, inputRef }) {
           <span>ESPACIO / X rematar</span>
           <span>Z / C pasar</span>
           <span>E / Q cambiar</span>
+          <span>+ / - zoom</span>
         </div>
       )}
 
@@ -152,6 +165,7 @@ export function GameHUD({ onExit, onRematch, inputRef }) {
 const hudStyle = {
   position: 'absolute', inset: 0, pointerEvents: 'none',
   fontFamily: '"Segoe UI", Tahoma, Geneva, Verdana, sans-serif', color: '#fff',
+  animation: 'vignettePulse 0.4s ease-out',
 }
 const scoreboardStyle = {
   position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)',
@@ -188,8 +202,20 @@ const controlsStyle = {
   display: 'flex', gap: 16, fontSize: 11, color: '#9fb3d1',
   background: 'rgba(0,0,0,0.35)', padding: '8px 16px', borderRadius: 20, flexWrap: 'wrap', justifyContent: 'center',
 }
+const envBadgeStyle = {
+  position: 'absolute', top: 16, left: 16,
+  display: 'flex', alignItems: 'center', gap: 8,
+  background: 'rgba(10,30,61,0.75)', border: '1px solid rgba(245,197,24,0.35)',
+  borderRadius: 10, padding: '6px 10px', pointerEvents: 'auto',
+}
+const envToggle = {
+  background: 'transparent', border: 'none', color: '#f5c518',
+  fontWeight: 800, fontSize: 12, letterSpacing: 1, cursor: 'pointer',
+}
+const zoomLabel = { color: '#a9c2e6', fontSize: 11, fontWeight: 700 }
 const goalBannerStyle = {
   position: 'absolute', top: '38%', left: 0, right: 0, display: 'flex', justifyContent: 'center',
+  animation: 'goalPop 0.45s cubic-bezier(0.2,1.4,0.4,1)',
 }
 const goalTextStyle = {
   background: 'linear-gradient(90deg, transparent, rgba(10,30,61,0.9) 15%, rgba(10,30,61,0.95) 50%, rgba(10,30,61,0.9) 85%, transparent)',

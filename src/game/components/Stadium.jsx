@@ -3,35 +3,43 @@ import * as THREE from 'three'
 import { Text } from '@react-three/drei'
 import { PITCH } from '../constants'
 
-function Grass() {
+function Grass({ preset }) {
   const texture = useMemo(() => {
-    const size = 512
+    const size = 1024
     const canvas = document.createElement('canvas')
     canvas.width = size
     canvas.height = size
     const ctx = canvas.getContext('2d')
-    const stripeW = size / 8
-    for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#2f8f2f' : '#267a26'
+    const stripeW = size / 10
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#3aa047' : '#2e8438'
       ctx.fillRect(0, i * stripeW, size, stripeW)
     }
-    for (let i = 0; i < 6000; i++) {
+    for (let i = 0; i < 18000; i++) {
       const x = Math.random() * size
       const y = Math.random() * size
-      const g = Math.floor(80 + Math.random() * 60)
-      ctx.fillStyle = `rgba(${g - 40}, ${g + 40}, ${g - 40}, 0.12)`
-      ctx.fillRect(x, y, 2, 2)
+      const g = Math.floor(70 + Math.random() * 80)
+      const a = 0.06 + Math.random() * 0.08
+      ctx.fillStyle = `rgba(${g - 30}, ${g + 35}, ${g - 30}, ${a})`
+      ctx.fillRect(x, y, 1 + Math.random() * 2, 1 + Math.random() * 2)
+    }
+    for (let i = 0; i < 1800; i++) {
+      const x = Math.random() * size
+      const y = Math.random() * size
+      ctx.fillStyle = 'rgba(95, 170, 70, 0.10)'
+      ctx.fillRect(x, y, 2, 6)
     }
     const tex = new THREE.CanvasTexture(canvas)
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-    tex.anisotropy = 4
+    tex.anisotropy = 8
+    tex.colorSpace = THREE.SRGBColorSpace
     return tex
   }, [])
 
   return (
     <mesh rotation-x={-Math.PI / 2} receiveShadow position={[0, 0, 0]}>
       <planeGeometry args={[PITCH.width + 4, PITCH.length + 4]} />
-      <meshStandardMaterial map={texture} roughness={0.95} metalness={0.05} />
+      <meshStandardMaterial map={texture} roughness={preset === 'day' ? 0.9 : 0.95} metalness={0.04} />
     </mesh>
   )
 }
@@ -266,7 +274,7 @@ function Stands() {
   )
 }
 
-function Floodlights() {
+function Floodlights({ preset }) {
   const positions = [
     [-PITCH.width / 2 - 5, 0, -PITCH.length / 2 - 2],
     [PITCH.width / 2 + 5, 0, -PITCH.length / 2 - 2],
@@ -288,17 +296,19 @@ function Floodlights() {
           {[-0.5, 0, 0.5].map((ox, j) => (
             <mesh key={j} position={[ox, 9.8, 0.31]}>
               <circleGeometry args={[0.18, 16]} />
-              <meshStandardMaterial color="#fff6b0" emissive="#fff6b0" emissiveIntensity={1.5} />
+              <meshStandardMaterial color="#fff6b0" emissive="#fff6b0" emissiveIntensity={preset === 'night' ? 3 : 0.4} />
             </mesh>
           ))}
-          <spotLight position={[0, 9.8, 0]} angle={0.7} penumbra={0.4} intensity={28} color="#fff2c8" castShadow={false} distance={70} />
+          {preset === 'night' && (
+            <spotLight position={[0, 9.8, 0]} angle={0.55} penumbra={0.6} intensity={45} color="#fff2c8" castShadow={false} distance={70} decay={1} />
+          )}
         </group>
       ))}
     </group>
   )
 }
 
-function Banners() {
+function Banners({ preset }) {
   const banners = [
     { pos: [0, 1.2, -PITCH.length / 2 - 1.15], rot: 0, text: 'LIGA ORIENTAL' },
     { pos: [0, 1.2, PITCH.length / 2 + 1.15], rot: Math.PI, text: 'LIGA ORIENTAL' },
@@ -315,11 +325,11 @@ function Banners() {
           </mesh>
           <mesh position={[0, 0.55, 0.08]}>
             <boxGeometry args={[10.1, 0.12, 0.02]} />
-            <meshStandardMaterial color="#f5c518" emissive="#f5c518" emissiveIntensity={0.2} />
+            <meshStandardMaterial color="#f5c518" emissive="#f5c518" emissiveIntensity={preset === 'night' ? 0.9 : 0.15} />
           </mesh>
           <mesh position={[0, -0.55, 0.08]}>
             <boxGeometry args={[10.1, 0.12, 0.02]} />
-            <meshStandardMaterial color="#f5c518" emissive="#f5c518" emissiveIntensity={0.2} />
+            <meshStandardMaterial color="#f5c518" emissive="#f5c518" emissiveIntensity={preset === 'night' ? 0.9 : 0.15} />
           </mesh>
           <Text position={[0, 0, 0.1]} fontSize={0.55} color="#f5c518" anchorX="center" anchorY="middle" fontWeight="bold">
             {b.text}
@@ -330,21 +340,21 @@ function Banners() {
   )
 }
 
-export function Stadium() {
+export function Stadium({ preset = 'night' }) {
   return (
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.05, 0]} receiveShadow>
         <planeGeometry args={[120, 120]} />
-        <meshStandardMaterial color="#0e2b1a" roughness={1} />
+        <meshStandardMaterial color={preset === 'day' ? '#1c5a24' : '#0e2b1a'} roughness={1} />
       </mesh>
-      <Grass />
+      <Grass preset={preset} />
       <FieldLines />
       <Goal z={-PITCH.length / 2} rotationY={0} />
       <Goal z={PITCH.length / 2} rotationY={Math.PI} />
       <Fence />
       <Stands />
-      <Floodlights />
-      <Banners />
+      <Floodlights preset={preset} />
+      <Banners preset={preset} />
     </group>
   )
 }
