@@ -1,276 +1,218 @@
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import * as THREE from 'three'
+import { getKit } from '../constants'
+import { GEO, mat, dorsalTexture } from './characterGeometry'
+import { createPose, updatePose } from '../animation/characterAnimator'
 
-/*
-  CHARACTER ART SYSTEM (Visual Identity 2.1)
-  - Stylized HD procedural rig (arcade PBR materials) with articulated joints.
-  - GLB/GLTF-ready: when real rigged models are added to /public/assets/characters/
-    (player_blue.glb / player_red.glb with skeleton + named animations), this component
-    can be swapped to a GLTF loader. Current build uses procedural rig so no missing-file refs.
-  - Anim states: idle, jog, run, sprint, dribble, pass, shoot, tackle, fall, celebrate.
-*/
+const SKIN_MAT = (color) => mat(color, { roughness: 0.46, metalness: 0.03 })
+const CLOTH_MAT = (color) => mat(color, { roughness: 0.82, metalness: 0.02 })
+const BODY_MAT = (color) => mat(color, { roughness: 0.52, metalness: 0.08 })
+const BOOT_MAT = (color) => mat(color, { roughness: 0.34, metalness: 0.22 })
+const GOLD_MAT = mat('#f5c518', { roughness: 0.32, metalness: 0.4, emissive: '#f5c518', emissiveIntensity: 0.18 })
 
-export function Player({ playerId, team, role, playersRef, isControlled }) {
+function Hand({ skin }) {
+  const s = SKIN_MAT(skin)
+  return (
+    <group>
+      <mesh geometry={GEO.hand()} material={s} />
+      {[-0.045, -0.015, 0.015, 0.045].map((x, i) => (
+        <mesh key={i} geometry={GEO.finger()} material={s} position={[x, -0.145, 0.01]} scale-y={i === 0 || i === 3 ? 0.85 : 1} />
+      ))}
+      <mesh geometry={GEO.finger()} material={s} position={[-0.072, -0.09, 0.035]} rotation-z={0.8} />
+    </group>
+  )
+}
+
+function Boot({ color, trim }) {
+  return (
+    <group>
+      <mesh geometry={GEO.boot()} material={BOOT_MAT(color)} rotation-y={-Math.PI / 2} castShadow />
+      <mesh geometry={GEO.boot()} material={mat(trim, { roughness: 0.5 })} rotation-y={-Math.PI / 2} position={[0, 0.045, -0.01]} scale={[0.95, 0.28, 0.9]} />
+      {[-0.04, 0.07, 0.17].map((z, i) => (
+        <mesh key={i} geometry={GEO.bootStud()} material={BOOT_MAT('#222222')} position={[0, -0.115, z]} rotation-x={Math.PI} />
+      ))}
+    </group>
+  )
+}
+
+function Face({ skin, hair, number }) {
+  const s = SKIN_MAT(skin)
+  const h = mat(hair, { roughness: 0.88, metalness: 0.02 })
+  const dark = mat('#141414', { roughness: 0.3 })
+  const irisColor = number % 2 === 0 ? '#3b6ea8' : '#3f7043'
+  return (
+    <group>
+      <mesh geometry={GEO.head()} material={s} scale={[1, 1, 0.92]} castShadow />
+      <mesh geometry={GEO.ear()} material={s} position={[-0.215, -0.02, -0.01]} rotation-y={Math.PI / 2} />
+      <mesh geometry={GEO.ear()} material={s} position={[0.215, -0.02, -0.01]} rotation-y={-Math.PI / 2} />
+      <mesh geometry={GEO.nose()} material={s} position={[0, -0.035, 0.204]} rotation-x={Math.PI / 2} />
+      {[-0.075, 0.075].map((x, i) => (
+        <group key={i} position={[x, 0.035, 0.198]}>
+          <mesh geometry={GEO.eye()} material={mat('#f8f9fc', { roughness: 0.2 })} scale={[1, 0.9, 0.5]} />
+          <mesh geometry={GEO.iris()} material={mat(irisColor, { roughness: 0.2 })} position={[0, 0, 0.019]} scale={[1, 1, 0.5]} />
+          <mesh geometry={GEO.pupil()} material={dark} position={[0, 0, 0.028]} scale={[1, 1, 0.4]} />
+          <mesh geometry={GEO.brow()} material={h} position={[0, 0.058, 0.016]} />
+        </group>
+      ))}
+      <mesh geometry={GEO.mouth()} material={mat('#8a4a3a', { roughness: 0.6 })} position={[0, -0.105, 0.193]} />
+    </group>
+  )
+}
+
+function Hair({ color, hairRef }) {
+  const h = mat(color, { roughness: 0.88, metalness: 0.02 })
+  return (
+    <group ref={hairRef}>
+      <mesh geometry={GEO.hairCap()} material={h} scale={[1.01, 1, 0.94]} castShadow />
+      <mesh geometry={GEO.hairTuft()} material={h} position={[-0.11, 0.22, 0.17]} rotation-z={0.25} />
+      <mesh geometry={GEO.hairTuft()} material={h} position={[-0.015, 0.24, 0.19]} rotation-z={-0.12} />
+      <mesh geometry={GEO.hairTuft()} material={h} position={[0.085, 0.22, 0.175]} rotation-z={-0.3} />
+    </group>
+  )
+}
+
+export function Player({ playerId, team, role, playersRef, isControlled, kitPreset = 'clasico', phase = 'playing', paused = false }) {
   const group = useRef()
+  const body = useRef()
   const hip = useRef()
   const torso = useRef()
   const head = useRef()
-  const leftLeg = useRef()
-  const rightLeg = useRef()
+  const hair = useRef()
+  const jersey = useRef()
   const leftArm = useRef()
   const rightArm = useRef()
+  const leftLeg = useRef()
+  const rightLeg = useRef()
   const leftShin = useRef()
   const rightShin = useRef()
+  const poseRef = useRef(createPose())
 
-  useFrame(() => {
+  const number = Number(playerId.replace(/\D/g, '')) + 1
+  const kit = getKit(team, role, kitPreset)
+  const kitMat = BODY_MAT(kit.kit)
+  const kitDarkMat = BODY_MAT(kit.kitDark)
+  const shortsMat = CLOTH_MAT(kit.shorts)
+  const sockMat = CLOTH_MAT(kit.socks)
+  const trimMat = CLOTH_MAT(kit.trim)
+  const skinMat = SKIN_MAT(kit.skin)
+
+  useFrame((_, delta) => {
     const p = playersRef.current.find((x) => x.id === playerId)
-    if (!p || !group.current) return
+    if (!p || !group.current || paused) return
     group.current.position.x = p.pos.x
     group.current.position.z = p.pos.z
     group.current.rotation.y = p.rot
+
     const t = performance.now() * 0.001
-    const speed = p.speed
-    const moving = speed > 0.25
-    const sprint = speed > 6.2
-    const passing = p.action === 'kick'
-    const celebrating = p.action === 'celebrate'
-    const fallen = p.action === 'fall'
+    const pose = updatePose(poseRef.current, {
+      action: p.action,
+      actionTime: p.actionTime,
+      actionDuration: p.actionDuration,
+      speed: p.speed,
+      sprint: p.isSprinting,
+      dribble: p.hasBall,
+      t,
+      phase,
+    }, delta)
 
-    const freq = sprint ? 12 : moving ? 8 : 2.2
-    const amp = sprint ? 1.0 : moving ? 0.75 : 0.08
-    const swing = Math.sin(t * freq) * amp
-    const bounce = moving ? Math.abs(Math.sin(t * freq)) * (sprint ? 0.07 : 0.04) : Math.sin(t * 2) * 0.015
-
-    if (hip.current) hip.current.position.y = 0.86 + bounce
-    if (torso.current) {
-      torso.current.rotation.x = moving ? (sprint ? 0.18 : 0.1) : 0
-      torso.current.rotation.z = Math.sin(t * freq) * (moving ? 0.06 : 0.015)
-      torso.current.rotation.y = Math.sin(t * freq * 0.5) * (moving ? 0.08 : 0)
+    if (body.current) {
+      body.current.rotation.x = pose.bodyX
+      body.current.position.y = pose.bodyY
     }
-    if (head.current) {
-      head.current.rotation.y = Math.sin(t * 1.6) * 0.06
-      head.current.rotation.x = moving ? -0.08 : Math.sin(t * 2) * 0.02
+    if (hip.current) hip.current.position.set(pose.hipX, pose.hipY, pose.hipZ)
+    if (torso.current) torso.current.rotation.set(pose.torsoX, pose.torsoY, pose.torsoZ)
+    if (head.current) head.current.rotation.set(pose.headX, pose.headY, pose.headZ)
+    if (hair.current) hair.current.rotation.x = pose.hair
+    if (jersey.current) jersey.current.rotation.x = pose.jersey
+    if (leftLeg.current) leftLeg.current.rotation.x = pose.legLX
+    if (rightLeg.current) rightLeg.current.rotation.x = pose.legRX
+    if (leftShin.current) leftShin.current.rotation.x = pose.shinLX
+    if (rightShin.current) rightShin.current.rotation.x = pose.shinRX
+    if (leftArm.current) {
+      leftArm.current.rotation.x = pose.armLX
+      leftArm.current.rotation.z = pose.armLZ
     }
-    if (leftLeg.current) leftLeg.current.rotation.x = swing * 0.9
-    if (rightLeg.current) rightLeg.current.rotation.x = -swing * 0.9
-    if (leftShin.current) leftShin.current.rotation.x = Math.max(0, -swing * 0.6)
-    if (rightShin.current) rightShin.current.rotation.x = Math.max(0, swing * 0.6)
-    if (leftArm.current) { leftArm.current.rotation.x = -swing * 0.8; leftArm.current.rotation.z = 0.15 }
-    if (rightArm.current) { rightArm.current.rotation.x = swing * 0.8; rightArm.current.rotation.z = -0.15 }
-
-    if (passing) {
-      if (rightLeg.current) rightLeg.current.rotation.x = -1.25
-      if (rightShin.current) rightShin.current.rotation.x = 0.2
-      if (leftArm.current) leftArm.current.rotation.x = 0.6
-      if (torso.current) torso.current.rotation.x = -0.15
-    }
-    if (celebrating) {
-      if (leftArm.current) { leftArm.current.rotation.x = -2.6; leftArm.current.rotation.z = 0.5 }
-      if (rightArm.current) { rightArm.current.rotation.x = -2.6; rightArm.current.rotation.z = -0.5 }
-      if (group.current) group.current.position.y = Math.abs(Math.sin(t * 8)) * 0.25
-      if (head.current) head.current.rotation.x = -0.2
-    } else if (group.current) {
-      group.current.position.y = 0
-    }
-    if (fallen) {
-      if (group.current) { group.current.rotation.x = -Math.PI / 2.4; group.current.position.y = 0.25 }
-    } else if (group.current) {
-      group.current.rotation.x = 0
+    if (rightArm.current) {
+      rightArm.current.rotation.x = pose.armRX
+      rightArm.current.rotation.z = pose.armRZ
     }
   })
-
-  const kit = team === 'blue' ? '#1e63d8' : '#d63b2f'
-  const kitDark = team === 'blue' ? '#124aab' : '#ad2a20'
-  const trim = '#f4f7ff'
-  const sock = team === 'blue' ? '#1e63d8' : '#d63b2f'
-  const skin = '#f1c27d'
-  const hair = role === 'GK' ? '#1b1b1b' : (team === 'blue' ? '#2a1a0a' : '#3a2512')
-  const boot = '#141414'
-  const matBody = { roughness: 0.55, metalness: 0.08 }
-  const matSkin = { roughness: 0.45, metalness: 0.05 }
-  const matCloth = { roughness: 0.85, metalness: 0.02 }
 
   return (
     <group ref={group}>
       {isControlled && (
         <>
-          <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, 0]}>
-            <ringGeometry args={[0.58, 0.78, 40]} />
+          <mesh geometry={GEO.controlRing()} rotation-x={-Math.PI / 2} position={[0, 0.03, 0]}>
             <meshBasicMaterial color="#f5c518" transparent opacity={0.95} side={THREE.DoubleSide} />
           </mesh>
-          <mesh rotation-x={-Math.PI / 2} position={[0, 0.035, 0]}>
-            <ringGeometry args={[0.82, 0.86, 40]} />
+          <mesh geometry={GEO.controlRingOuter()} rotation-x={-Math.PI / 2} position={[0, 0.035, 0]}>
             <meshBasicMaterial color="#ffffff" transparent opacity={0.25} side={THREE.DoubleSide} />
           </mesh>
-          <mesh position={[0, 2.55, 0]} rotation-x={Math.PI}>
-            <coneGeometry args={[0.18, 0.34, 16]} />
-            <meshStandardMaterial color="#f5c518" emissive="#f5c518" emissiveIntensity={0.8} />
-          </mesh>
+          <mesh geometry={GEO.controlArrow()} material={GOLD_MAT} position={[0, 2.55, 0]} rotation-x={Math.PI} />
           <pointLight position={[0, 1.5, 0]} intensity={0.6} distance={3} color="#f5c518" />
         </>
       )}
 
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} receiveShadow>
-        <circleGeometry args={[0.45, 24]} />
+      <mesh geometry={GEO.shadow()} rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} receiveShadow>
         <meshBasicMaterial color="#000000" transparent opacity={0.25} />
       </mesh>
 
-      <group ref={hip} position={[0, 0.86, 0]}>
-        <mesh position={[0, -0.08, 0]} castShadow>
-          <boxGeometry args={[0.46, 0.24, 0.28]} />
-          <meshStandardMaterial color={trim} {...matCloth} />
-        </mesh>
-        <mesh position={[0, -0.18, 0]} castShadow>
-          <boxGeometry args={[0.48, 0.08, 0.3]} />
-          <meshStandardMaterial color={kitDark} {...matCloth} />
-        </mesh>
+      <group ref={body}>
+        <group ref={hip} position={[0, 0.86, 0]}>
+          <mesh geometry={GEO.shorts()} material={shortsMat} scale={[1, 1, 0.78]} castShadow />
+          <mesh geometry={GEO.shorts()} material={trimMat} position={[0, 0.09, 0]} scale={[1.04, 0.12, 0.82]} castShadow />
+          <mesh geometry={GEO.shortsLeg()} material={shortsMat} position={[-0.13, -0.16, 0]} />
+          <mesh geometry={GEO.shortsLeg()} material={shortsMat} position={[0.13, -0.16, 0]} />
 
-        <group ref={torso} position={[0, 0.25, 0]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.5, 0.58, 0.28]} />
-            <meshStandardMaterial color={kit} {...matBody} />
-          </mesh>
-          <mesh position={[0, 0.28, 0.02]} castShadow>
-            <boxGeometry args={[0.24, 0.06, 0.24]} />
-            <meshStandardMaterial color={trim} {...matCloth} />
-          </mesh>
-          <mesh position={[0, 0.02, 0.146]}>
-            <planeGeometry args={[0.2, 0.22]} />
-            <meshStandardMaterial color={trim} />
-          </mesh>
-          <mesh position={[0, -0.08, 0.146]}>
-            <planeGeometry args={[0.42, 0.04]} />
-            <meshStandardMaterial color="#f5c518" emissive="#f5c518" emissiveIntensity={0.15} />
-          </mesh>
-          <mesh position={[-0.3, 0.18, 0]} castShadow>
-            <sphereGeometry args={[0.11, 12, 12]} />
-            <meshStandardMaterial color={kit} {...matBody} />
-          </mesh>
-          <mesh position={[0.3, 0.18, 0]} castShadow>
-            <sphereGeometry args={[0.11, 12, 12]} />
-            <meshStandardMaterial color={kit} {...matBody} />
-          </mesh>
+          <group ref={torso} position={[0, 0.28, 0]}>
+            <mesh geometry={GEO.torso()} material={kitMat} scale={[1, 1, 0.64]} castShadow />
+            <mesh geometry={GEO.torso()} material={trimMat} position={[0, -0.19, 0]} scale={[1.015, 0.16, 0.65]} castShadow />
+            <mesh ref={jersey} geometry={GEO.shorts()} material={kitDarkMat} position={[0, -0.28, 0]} scale={[1.02, 0.16, 0.66]} castShadow />
+            <mesh geometry={GEO.collar()} material={trimMat} position={[0, 0.39, 0]} scale={[1, 1, 0.8]} />
+            <mesh geometry={GEO.dorsal()} position={[0, 0.12, -0.179]} rotation-y={Math.PI}>
+              <meshBasicMaterial map={dorsalTexture(number, kit.number)} transparent depthWrite={false} />
+            </mesh>
+            <mesh geometry={GEO.dorsal()} position={[0, -0.06, -0.165]} rotation-y={Math.PI} scale={[1.1, 0.12, 1]}>
+              <meshBasicMaterial color={kit.trim} transparent opacity={0.9} depthWrite={false} />
+            </mesh>
 
-          <mesh position={[0, 0.36, 0]} castShadow>
-            <cylinderGeometry args={[0.075, 0.09, 0.12, 12]} />
-            <meshStandardMaterial color={skin} {...matSkin} />
-          </mesh>
-          <group ref={head} position={[0, 0.6, 0]}>
-            <mesh castShadow>
-              <sphereGeometry args={[0.24, 20, 20]} />
-              <meshStandardMaterial color={skin} {...matSkin} />
-            </mesh>
-            <mesh position={[0, 0.07, -0.02]} castShadow>
-              <sphereGeometry args={[0.235, 20, 20, 0, Math.PI * 2, 0, Math.PI / 2]} />
-              <meshStandardMaterial color={hair} roughness={0.9} />
-            </mesh>
-            <mesh position={[0, 0.02, -0.18]} castShadow>
-              <sphereGeometry args={[0.1, 10, 10]} />
-              <meshStandardMaterial color={hair} roughness={0.9} />
-            </mesh>
-            <mesh position={[-0.24, -0.02, 0]} castShadow>
-              <sphereGeometry args={[0.045, 8, 8]} />
-              <meshStandardMaterial color={skin} {...matSkin} />
-            </mesh>
-            <mesh position={[0.24, -0.02, 0]} castShadow>
-              <sphereGeometry args={[0.045, 8, 8]} />
-              <meshStandardMaterial color={skin} {...matSkin} />
-            </mesh>
-            <mesh position={[-0.075, 0.01, 0.21]}>
-              <sphereGeometry args={[0.028, 10, 10]} />
-              <meshStandardMaterial color="#f8f8f8" />
-            </mesh>
-            <mesh position={[0.075, 0.01, 0.21]}>
-              <sphereGeometry args={[0.028, 10, 10]} />
-              <meshStandardMaterial color="#f8f8f8" />
-            </mesh>
-            <mesh position={[-0.075, 0.01, 0.235]}>
-              <sphereGeometry args={[0.014, 8, 8]} />
-              <meshBasicMaterial color="#1a1a1a" />
-            </mesh>
-            <mesh position={[0.075, 0.01, 0.235]}>
-              <sphereGeometry args={[0.014, 8, 8]} />
-              <meshBasicMaterial color="#1a1a1a" />
-            </mesh>
-            <mesh position={[-0.075, 0.07, 0.22]} rotation-z={0.15}>
-              <boxGeometry args={[0.07, 0.015, 0.02]} />
-              <meshStandardMaterial color={hair} />
-            </mesh>
-            <mesh position={[0.075, 0.07, 0.22]} rotation-z={-0.15}>
-              <boxGeometry args={[0.07, 0.015, 0.02]} />
-              <meshStandardMaterial color={hair} />
-            </mesh>
-            <mesh position={[0, -0.04, 0.23]} castShadow>
-              <boxGeometry args={[0.04, 0.06, 0.05]} />
-              <meshStandardMaterial color={skin} {...matSkin} />
-            </mesh>
-            <mesh position={[0, -0.11, 0.215]}>
-              <boxGeometry args={[0.08, 0.015, 0.02]} />
-              <meshStandardMaterial color="#8a4a3a" />
-            </mesh>
+            <group ref={head} position={[0, 0.64, 0]}>
+              <Face skin={kit.skin} hair={kit.hair} number={number} />
+              <Hair color={kit.hair} hairRef={hair} />
+            </group>
+
+            <group ref={leftArm} position={[-0.31, 0.28, 0]}>
+              <mesh geometry={GEO.sleeve()} material={kitMat} position={[0, -0.04, 0]} rotation-z={0.12} />
+              <mesh geometry={GEO.forearm()} material={skinMat} position={[0, -0.34, 0]} castShadow />
+              <mesh geometry={GEO.sleeve()} material={trimMat} position={[0, -0.18, 0]} scale={[0.9, 0.22, 0.9]} />
+              <group position={[0, -0.61, 0]}><Hand skin={kit.skin} /></group>
+            </group>
+            <group ref={rightArm} position={[0.31, 0.28, 0]}>
+              <mesh geometry={GEO.sleeve()} material={kitMat} position={[0, -0.04, 0]} rotation-z={-0.12} />
+              <mesh geometry={GEO.forearm()} material={skinMat} position={[0, -0.34, 0]} castShadow />
+              <mesh geometry={GEO.sleeve()} material={trimMat} position={[0, -0.18, 0]} scale={[0.9, 0.22, 0.9]} />
+              <group position={[0, -0.61, 0]}><Hand skin={kit.skin} /></group>
+            </group>
           </group>
 
-          <group ref={leftArm} position={[-0.36, 0.14, 0]}>
-            <mesh position={[0, -0.2, 0]} castShadow>
-              <capsuleGeometry args={[0.075, 0.28, 6, 10]} />
-              <meshStandardMaterial color={kit} {...matBody} />
-            </mesh>
-            <mesh position={[0, -0.44, 0]} castShadow>
-              <capsuleGeometry args={[0.06, 0.2, 6, 10]} />
-              <meshStandardMaterial color={skin} {...matSkin} />
-            </mesh>
-            <mesh position={[0, -0.6, 0]} castShadow>
-              <sphereGeometry args={[0.075, 10, 10]} />
-              <meshStandardMaterial color={role === 'GK' ? '#7dff6b' : skin} {...matSkin} />
-            </mesh>
+          <group ref={leftLeg} position={[-0.13, -0.18, 0]}>
+            <mesh geometry={GEO.thigh()} material={skinMat} position={[0, -0.17, 0]} castShadow />
+            <group ref={leftShin} position={[0, -0.40, 0]}>
+              <mesh geometry={GEO.shin()} material={skinMat} position={[0, -0.02, 0]} castShadow />
+              <mesh geometry={GEO.sock()} material={sockMat} position={[0, -0.04, 0]} />
+              <mesh geometry={GEO.sock()} material={trimMat} position={[0, 0.06, 0]} scale={[1.04, 0.12, 1.04]} />
+              <group position={[0, -0.34, 0.02]}><Boot color={kit.boots} trim={kit.trim} /></group>
+            </group>
           </group>
-          <group ref={rightArm} position={[0.36, 0.14, 0]}>
-            <mesh position={[0, -0.2, 0]} castShadow>
-              <capsuleGeometry args={[0.075, 0.28, 6, 10]} />
-              <meshStandardMaterial color={kit} {...matBody} />
-            </mesh>
-            <mesh position={[0, -0.44, 0]} castShadow>
-              <capsuleGeometry args={[0.06, 0.2, 6, 10]} />
-              <meshStandardMaterial color={skin} {...matSkin} />
-            </mesh>
-            <mesh position={[0, -0.6, 0]} castShadow>
-              <sphereGeometry args={[0.075, 10, 10]} />
-              <meshStandardMaterial color={role === 'GK' ? '#7dff6b' : skin} {...matSkin} />
-            </mesh>
-          </group>
-        </group>
-
-        <group ref={leftLeg} position={[-0.14, -0.2, 0]}>
-          <mesh position={[0, -0.2, 0]} castShadow>
-            <capsuleGeometry args={[0.095, 0.28, 6, 10]} />
-            <meshStandardMaterial color={trim} {...matCloth} />
-          </mesh>
-          <group ref={leftShin} position={[0, -0.42, 0]}>
-            <mesh position={[0, -0.18, 0]} castShadow>
-              <capsuleGeometry args={[0.075, 0.26, 6, 10]} />
-              <meshStandardMaterial color={sock} {...matCloth} />
-            </mesh>
-            <mesh position={[0, -0.36, 0.06]} castShadow>
-              <boxGeometry args={[0.13, 0.1, 0.3]} />
-              <meshStandardMaterial color={boot} roughness={0.5} metalness={0.2} />
-            </mesh>
-          </group>
-        </group>
-        <group ref={rightLeg} position={[0.14, -0.2, 0]}>
-          <mesh position={[0, -0.2, 0]} castShadow>
-            <capsuleGeometry args={[0.095, 0.28, 6, 10]} />
-            <meshStandardMaterial color={trim} {...matCloth} />
-          </mesh>
-          <group ref={rightShin} position={[0, -0.42, 0]}>
-            <mesh position={[0, -0.18, 0]} castShadow>
-              <capsuleGeometry args={[0.075, 0.26, 6, 10]} />
-              <meshStandardMaterial color={sock} {...matCloth} />
-            </mesh>
-            <mesh position={[0, -0.36, 0.06]} castShadow>
-              <boxGeometry args={[0.13, 0.1, 0.3]} />
-              <meshStandardMaterial color={boot} roughness={0.5} metalness={0.2} />
-            </mesh>
+          <group ref={rightLeg} position={[0.13, -0.18, 0]}>
+            <mesh geometry={GEO.thigh()} material={skinMat} position={[0, -0.17, 0]} castShadow />
+            <group ref={rightShin} position={[0, -0.40, 0]}>
+              <mesh geometry={GEO.shin()} material={skinMat} position={[0, -0.02, 0]} castShadow />
+              <mesh geometry={GEO.sock()} material={sockMat} position={[0, -0.04, 0]} />
+              <mesh geometry={GEO.sock()} material={trimMat} position={[0, 0.06, 0]} scale={[1.04, 0.12, 1.04]} />
+              <group position={[0, -0.34, 0.02]}><Boot color={kit.boots} trim={kit.trim} /></group>
+            </group>
           </group>
         </group>
       </group>

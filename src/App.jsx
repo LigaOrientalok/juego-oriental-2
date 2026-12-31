@@ -10,6 +10,8 @@ export default function App() {
   const setVisualPreset = useGameStore((s) => s.setVisualPreset)
   const quality = useGameStore((s) => s.quality)
   const setQuality = useGameStore((s) => s.setQuality)
+  const kitPreset = useGameStore((s) => s.kitPreset)
+  const setKitPreset = useGameStore((s) => s.setKitPreset)
 
   const startMatch = () => {
     useGameStore.getState().resetMatch()
@@ -41,6 +43,12 @@ export default function App() {
           <div className="selector-row">
             <button className={`sel-btn ${quality === 'high' ? 'active' : ''}`} onClick={() => setQuality('high')}>ALTA</button>
             <button className={`sel-btn ${quality === 'medium' ? 'active' : ''}`} onClick={() => setQuality('medium')}>MÓVIL</button>
+          </div>
+          <div className="selector-label" style={{ marginTop: 14 }}>INDUMENTARIA (INTERCAMBIABLE)</div>
+          <div className="selector-row">
+            <button className={`sel-btn ${kitPreset === 'clasico' ? 'active' : ''}`} onClick={() => setKitPreset('clasico')}>CLÁSICO</button>
+            <button className={`sel-btn ${kitPreset === 'dorado' ? 'active' : ''}`} onClick={() => setKitPreset('dorado')}>DORADO</button>
+            <button className={`sel-btn ${kitPreset === 'noche' ? 'active' : ''}`} onClick={() => setKitPreset('noche')}>NOCHE</button>
           </div>
         </div>
         <div className="menu-features">

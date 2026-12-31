@@ -39,8 +39,8 @@ export function Ball({ ballRef }) {
       ctx.lineWidth = 2
       ctx.stroke()
     }
-    // accent seams
-    ctx.strokeStyle = 'rgba(20,38,74,0.25)'
+    // accent seams + Liga Oriental yellow stripes
+    ctx.strokeStyle = 'rgba(20,38,74,0.28)'
     ctx.lineWidth = 2
     for (let i = 0; i < 8; i++) {
       ctx.beginPath()
@@ -48,18 +48,39 @@ export function Ball({ ballRef }) {
       ctx.lineTo(i * 64 + 20, h)
       ctx.stroke()
     }
+    ctx.strokeStyle = '#f5c518'
+    ctx.lineWidth = 5
+    ctx.beginPath()
+    ctx.moveTo(0, h * 0.5)
+    ctx.lineTo(w, h * 0.5)
+    ctx.stroke()
+    ctx.fillStyle = '#0f2e63'
+    ctx.beginPath()
+    ctx.arc(w * 0.5, h * 0.5, 26, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#f5c518'
+    ctx.lineWidth = 3
+    ctx.stroke()
+    ctx.fillStyle = '#f5c518'
+    ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('LO', w * 0.5, h * 0.5 + 1)
     const tex = new THREE.CanvasTexture(canvas)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 4
     return tex
   }, [])
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!ballRef.current || !inner.current) return
     const vx = ballRef.current.userData.vx || 0
     const vz = ballRef.current.userData.vz || 0
-    inner.current.rotation.x += vz * 0.035
-    inner.current.rotation.z -= vx * 0.035
+    const spin = ballRef.current.userData.spin || 0
+    const dt = Math.min(delta, 0.05)
+    inner.current.rotation.x += (vz * 0.035 + spin * 0.06) * dt * 60
+    inner.current.rotation.z -= vx * 0.035 * dt * 60
+    inner.current.rotation.y += spin * dt * 6
     const h = ballRef.current.position.y
     const s = 1 + Math.max(0, h - BALL.radius) * 0.3
     if (shadow.current) {

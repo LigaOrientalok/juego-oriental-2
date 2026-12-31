@@ -7,6 +7,7 @@ import { Ball } from './Ball'
 import { FXSystem } from './FXSystem'
 import { useGameStore } from '../store'
 import { PITCH, PLAYER, BALL, BLUE_FORMATION, RED_FORMATION } from '../constants'
+import { getActionDuration } from '../animation/characterAnimator'
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)) }
 function lerp(a, b, t) { return a + (b - a) * t }
@@ -25,7 +26,18 @@ function makePlayerState(def, team) {
     speed: 0,
     action: 'idle',
     actionTime: 0,
+    actionDuration: 0,
+    isSprinting: false,
+    hasBall: false,
   }
+}
+
+function setAction(p, action) {
+  if (!p) return
+  p.action = action
+  const d = getActionDuration(action)
+  p.actionTime = d
+  p.actionDuration = d
 }
 
 export function GameScene({ inputRef, audioRef }) {
@@ -41,6 +53,11 @@ export function GameScene({ inputRef, audioRef }) {
   const goalShakeRef = useRef(0)
   const trailTimer = useRef(0)
   const controlledRef = useRef(null)
+  const tackleCooldownRef = useRef(0)
+  const goalCamRef = useRef(0)
+  const chargeRef = useRef(0)
+  const ballPowerRef = useRef(0)
+  const ballCurveRef = useRef(0)
 
   const phase = useGameStore((s) => s.phase)
   const paused = useGameStore((s) => s.paused)
@@ -49,6 +66,7 @@ export function GameScene({ inputRef, audioRef }) {
   const visualPreset = useGameStore((s) => s.visualPreset)
   const cameraZoom = useGameStore((s) => s.cameraZoom)
   const quality = useGameStore((s) => s.quality)
+  const kitPreset = useGameStore((s) => s.kitPreset)
 
   const initialPlayers = useMemo(() => {
     const blue = BLUE_FORMATION.map((d) => makePlayerState(d, 'blue'))
@@ -73,6 +91,9 @@ export function GameScene({ inputRef, audioRef }) {
       p.speed = 0
       p.action = 'idle'
       p.actionTime = 0
+      p.actionDuration = 0
+      p.isSprinting = false
+      p.hasBall = false
       p.rot = p.team === 'blue' ? 0 : Math.PI
     }
     const k = kickoffOwnerRef.current
@@ -81,8 +102,17 @@ export function GameScene({ inputRef, audioRef }) {
     if (mid) mid.pos.set(0, 0, k === 'blue' ? -1.5 : 1.5)
     if (otherMid) otherMid.pos.set(2.5, 0, k === 'blue' ? 1.5 : -1.5)
     ballVel.current.set(0, 0, 0)
-    if (ballRef.current) ballRef.current.position.set(0, BALL.radius, 0)
+    ballPowerRef.current = 0
+    ballCurveRef.current = 0
+    if (ballRef.current) {
+      ballRef.current.position.set(0, BALL.radius, 0)
+      ballRef.current.userData.spin = 0
+      ballRef.current.userData.vx = 0
+      ballRef.current.userData.vz = 0
+    }
     goalCooldownRef.current = 1.0
+    goalCamRef.current = 0
+    if (fxRef.current && fxRef.current.reset) fxRef.current.reset()
     useGameStore.getState().setPhase('playing')
     if (audioRef.current) audioRef.current.whistle()
   }, [kickTick, audioRef])
@@ -119,7 +149,7 @@ export function GameScene({ inputRef, audioRef }) {
     }
   }, [phase, paused])
 
-  function kickBall(fromPos, dir, power, lift = 0, fxKind = 'pass', team = 'blue') {
+  function kickBall(fromPos, dir, power, lift = 0, fxKind = 'pass', team = 'blue', spin = 0) {
     const v = ballVel.current
     const n = dir.clone()
     n.y = 0
@@ -127,21 +157,28 @@ export function GameScene({ inputRef, audioRef }) {
     n.normalize()
     v.copy(n).multiplyScalar(power)
     v.y = lift
+    ballPowerRef.current = power
+    ballCurveRef.current = spin
     if (ballRef.current) {
       ballRef.current.position.x = fromPos.x + n.x * 0.8
       ballRef.current.position.z = fromPos.z + n.z * 0.8
       ballRef.current.position.y = Math.max(BALL.radius, ballRef.current.position.y)
+      ballRef.current.userData.spin = spin
     }
     if (fxRef.current) {
       const accent = team === 'blue' ? '#6ec1ff' : '#ff8b7b'
       const bx = ballRef.current.position.x
       const bz = ballRef.current.position.z
-      fxRef.current.kickFlash()
-      if (fxKind === 'shot') {
-        fxRef.current.burst({ x: bx, y: 0.25, z: bz, count: 22, color: '#f5c518', speed: 3.5, up: 2.2, size: 0.13, life: 0.7 })
+      fxRef.current.kickFlash(bx, 0.28, bz, fxKind === 'shot' ? '#f5c518' : accent)
+      if (fxKind === 'power_shot') {
+        fxRef.current.powerShot({ x: bx, y: 0.25, z: bz, color: '#f5c518' })
+      } else if (fxKind === 'shot') {
+        fxRef.current.burst({ x: bx, y: 0.25, z: bz, count: 20, color: '#f5c518', speed: 3.4, up: 2.1, size: 0.12, life: 0.65 })
         fxRef.current.burst({ x: fromPos.x, y: 0.1, z: fromPos.z, count: 14, color: '#4fbf4f', speed: 2, up: 1.4, life: 0.6 })
       } else if (fxKind === 'curve') {
-        fxRef.current.burst({ x: bx, y: 0.25, z: bz, count: 16, color: '#8be9ff', speed: 2.8, up: 1.6, life: 0.7 })
+        fxRef.current.curvedShot({ x: bx, y: 0.25, z: bz, color: '#8be9ff' })
+      } else if (fxKind === 'long_pass') {
+        fxRef.current.burst({ x: bx, y: 0.2, z: bz, count: 10, color: '#b8e9ff', speed: 1.6, up: 0.8, size: 0.1, life: 0.4 })
       } else if (fxKind === 'pass') {
         fxRef.current.burst({ x: bx, y: 0.2, z: bz, count: 8, color: accent, speed: 1.3, up: 0.6, size: 0.09, life: 0.35 })
       }
@@ -244,7 +281,8 @@ export function GameScene({ inputRef, audioRef }) {
       }
       if (dBall < 1.2 && goalCooldownRef.current <= 0) {
         const dir = new THREE.Vector3((Math.random() - 0.5) * 0.6, 0, goalDir).normalize()
-        kickBall(p.pos, dir, BALL.passPower + 2, 1.5)
+        kickBall(p.pos, dir, BALL.passPower + 2, 1.5, 0.2, 'long_pass', p.team)
+        setAction(p, 'long_pass')
       }
       p.action = p.speed > 0.3 ? 'run' : 'idle'
       return
@@ -301,9 +339,9 @@ export function GameScene({ inputRef, audioRef }) {
       if (distToGoal < 14) {
         const aimX = clamp((Math.random() - 0.5) * 3.5, -2.5, 2.5)
         const dir = new THREE.Vector3(aimX - p.pos.x * 0.1, 0, attackGoalZ - p.pos.z).normalize()
-        kickBall(p.pos, dir, BALL.shotPower + Math.random() * 2, 0.5 + Math.random() * 1.5, Math.random() > 0.6 ? 'curve' : 'shot', p.team)
-        p.action = 'kick'
-        p.actionTime = 0.3
+        const curved = Math.random() > 0.55
+        kickBall(p.pos, dir, BALL.shotPower + Math.random() * 2, 0.5 + Math.random() * 1.5, curved ? 'curve' : 'shot', p.team, curved ? (Math.random() > 0.5 ? 1 : -1) * 2.2 : 0)
+        setAction(p, curved ? 'curved_shot' : 'power_shot')
       } else {
         let passTarget = null
         let bestScore = -Infinity
@@ -317,13 +355,15 @@ export function GameScene({ inputRef, audioRef }) {
         }
         if (passTarget && Math.random() > 0.25) {
           const dir = new THREE.Vector3(passTarget.pos.x - p.pos.x, 0, passTarget.pos.z - p.pos.z).normalize()
-          kickBall(p.pos, dir, BALL.passPower + Math.min(4, p.pos.distanceTo(passTarget.pos) * 0.3), 0.2, 'pass', p.team)
+          const dist = p.pos.distanceTo(passTarget.pos)
+          kickBall(p.pos, dir, BALL.passPower + Math.min(4, dist * 0.3), 0.2, dist > 10 ? 'long_pass' : 'pass', p.team)
+          if (fxRef.current && fxRef.current.precisionPass) fxRef.current.precisionPass({ from: p.pos, to: passTarget.pos, color: p.team === 'blue' ? '#6ec1ff' : '#ff8b7b' })
+          setAction(p, dist > 10 ? 'long_pass' : 'short_pass')
         } else {
           const dir = new THREE.Vector3((Math.random() - 0.5) * 0.5, 0, goalDir).normalize()
-          kickBall(p.pos, dir, 4.5, 0)
+          kickBall(p.pos, dir, 4.5, 0, 'pass', p.team)
+          setAction(p, 'short_pass')
         }
-        p.action = 'kick'
-        p.actionTime = 0.2
       }
     }
   }
@@ -342,7 +382,8 @@ export function GameScene({ inputRef, audioRef }) {
       }
       if (dBall < 1.2 && goalCooldownRef.current <= 0) {
         const dir = new THREE.Vector3((Math.random() - 0.5) * 0.6, 0, 1).normalize()
-        kickBall(p.pos, dir, BALL.passPower + 2, 1.5)
+        kickBall(p.pos, dir, BALL.passPower + 2, 1.5, 'long_pass', 'blue')
+        setAction(p, p.action === 'block' ? 'block' : 'long_pass')
       }
       p.action = p.speed > 0.3 ? 'run' : 'idle'
       return
@@ -392,11 +433,11 @@ export function GameScene({ inputRef, audioRef }) {
         const aimX = clamp((Math.random() - 0.5) * 3, -2.5, 2.5)
         const dir = new THREE.Vector3(aimX - p.pos.x * 0.1, 0, attackGoalZ - p.pos.z).normalize()
         kickBall(p.pos, dir, BALL.shotPower + 1, 1, 'shot', 'blue')
-        p.action = 'kick'; p.actionTime = 0.25
+        setAction(p, 'power_shot')
       } else {
         const dir = new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, 1).normalize()
-        kickBall(p.pos, dir, BALL.passPower, 0.3)
-        p.action = 'kick'; p.actionTime = 0.2
+        kickBall(p.pos, dir, BALL.passPower, 0.3, 'pass', 'blue')
+        setAction(p, 'short_pass')
       }
     }
   }
@@ -470,6 +511,16 @@ export function GameScene({ inputRef, audioRef }) {
       if (controlled) {
         updateHuman(controlled, dt)
         const dBall = controlled.pos.distanceTo(ballPos)
+        controlled.hasBall = dBall < 1.25
+        controlled.isSprinting = inp.sprint && controlled.speed > 5.5
+        if (controlled.hasBall && inp.shootHeld) {
+          chargeRef.current = Math.min(0.6, chargeRef.current + dt)
+          if (fxRef.current && fxRef.current.powerCharge && chargeRef.current > 0.12) {
+            fxRef.current.powerCharge(controlled.pos.x, controlled.pos.z)
+          }
+        } else if (!inp.shootHeld) {
+          chargeRef.current = 0
+        }
         if (dBall < 1.25) {
           if (controlled.actionTime <= 0) {
             const fwdX = Math.sin(controlled.rot)
@@ -494,24 +545,33 @@ export function GameScene({ inputRef, audioRef }) {
               if (score > bestScore) { bestScore = score; target = t }
             }
             let dir
+            const dist = target ? controlled.pos.distanceTo(target.pos) : BALL.passPower
+            const longPass = target && bestScore > -0.2 && dist > 10
             if (target && bestScore > -0.2) {
               dir = new THREE.Vector3(target.pos.x - controlled.pos.x, 0, target.pos.z - controlled.pos.z).normalize()
-              const dist = controlled.pos.distanceTo(target.pos)
-              kickBall(controlled.pos, dir, clamp(dist * 0.7 + 4, 6, 12), 0.3, 'pass', 'blue')
+              kickBall(controlled.pos, dir, clamp(dist * 0.7 + 4, 6, 12), 0.3, longPass ? 'long_pass' : 'pass', 'blue')
             } else {
               dir = new THREE.Vector3(Math.sin(controlled.rot), 0, Math.cos(controlled.rot))
               kickBall(controlled.pos, dir, BALL.passPower, 0.3, 'pass', 'blue')
             }
-            controlled.action = 'kick'
-            controlled.actionTime = 0.25
+            if (fxRef.current && fxRef.current.precisionPass) {
+              fxRef.current.precisionPass({ from: controlled.pos, to: target && bestScore > -0.2 ? target.pos : { x: controlled.pos.x + dir.x * 8, z: controlled.pos.z + dir.z * 8 } })
+            }
+            setAction(controlled, longPass ? 'long_pass' : 'short_pass')
           } else if (inp.shoot) {
             inp.shoot = false
             const dir = new THREE.Vector3(Math.sin(controlled.rot), 0, Math.cos(controlled.rot))
             const toGoal = new THREE.Vector3(-controlled.pos.x, 0, PITCH.halfL - controlled.pos.z).normalize()
             dir.lerp(toGoal, 0.25).normalize()
-            kickBall(controlled.pos, dir, BALL.shotPower + (inp.sprint ? 2 : 0), 1.2, inp.sprint ? 'shot' : 'curve', 'blue')
-            controlled.action = 'kick'
-            controlled.actionTime = 0.25
+            const powered = inp.sprint || chargeRef.current > 0.18
+            if (powered) {
+              kickBall(controlled.pos, dir, BALL.shotPower + 2 + chargeRef.current * 4, 1.4, 'power_shot', 'blue')
+              setAction(controlled, 'power_shot')
+            } else {
+              kickBall(controlled.pos, dir, BALL.shotPower, 1.2, 'curve', 'blue', 2.4)
+              setAction(controlled, 'curved_shot')
+            }
+            chargeRef.current = 0
           }
         }
       }
@@ -525,22 +585,59 @@ export function GameScene({ inputRef, audioRef }) {
         }
       }
 
+      tackleCooldownRef.current = Math.max(0, tackleCooldownRef.current - dt)
       for (const p of players) {
         p.pos.x += p.vel.x * dt
         p.pos.z += p.vel.z * dt
         applyPlayerBounds(p)
+        p.hasBall = p.pos.distanceTo(ballPos) < 1.3
         if (p.actionTime > 0) {
           p.actionTime -= dt
-          if (p.actionTime <= 0 && p.action === 'kick') p.action = 'idle'
+          if (p.actionTime <= 0) {
+            p.action = 'idle'
+            p.actionDuration = 0
+          }
         }
         handlePlayerBallCollision(p, ballPos)
       }
       resolvePlayerCollisions(players)
 
+      if (tackleCooldownRef.current <= 0 && goalCooldownRef.current <= 0) {
+        for (let i = 0; i < players.length; i++) {
+          for (let j = i + 1; j < players.length; j++) {
+            const a = players[i]
+            const b = players[j]
+            if (a.team === b.team || a.role === 'GK' || b.role === 'GK') continue
+            if (a.pos.distanceTo(b.pos) < PLAYER.radius * 2.4 && a.pos.distanceTo(ballPos) < 2.2) {
+              tackleCooldownRef.current = 1.6
+              const tackler = a.speed > b.speed ? a : b
+              const victim = tackler === a ? b : a
+              setAction(tackler, 'tackle')
+              setAction(victim, Math.random() > 0.6 ? 'fall' : 'block')
+              if (fxRef.current && fxRef.current.tackleImpact) {
+                fxRef.current.tackleImpact((a.pos.x + b.pos.x) / 2, (a.pos.z + b.pos.z) / 2)
+              }
+              if (audioRef.current) audioRef.current.kick()
+              break
+            }
+          }
+          if (tackleCooldownRef.current > 0) break
+        }
+      }
+
       const bv = ballVel.current
       ballPos.x += bv.x * dt
       ballPos.y += bv.y * dt
       ballPos.z += bv.z * dt
+      if (Math.abs(ballCurveRef.current) > 0.01) {
+        const speed = Math.hypot(bv.x, bv.z)
+        if (speed > 1) {
+          bv.x += (-bv.z / speed) * ballCurveRef.current * dt
+          bv.z += (bv.x / speed) * ballCurveRef.current * dt
+        }
+        ballCurveRef.current *= Math.pow(0.35, dt)
+        if (ballRef.current) ballRef.current.userData.spin = ballCurveRef.current
+      }
       ballRef.current.userData.vx = bv.x
       ballRef.current.userData.vz = bv.z
 
@@ -569,7 +666,8 @@ export function GameScene({ inputRef, audioRef }) {
             goalCooldownRef.current = 5
             s.scoreGoal('red')
             goalShakeRef.current = 0.6
-            if (fxRef.current) { fxRef.current.goalRing(0, -PITCH.halfL, '#ff6b5b'); fxRef.current.burst({ x: 0, y: 1, z: -PITCH.halfL + 1, count: 60, color: '#f5c518', speed: 5, up: 4, size: 0.18, life: 1.4 }) }
+            goalCamRef.current = 1.6
+            if (fxRef.current) fxRef.current.goalCelebration(0, -PITCH.halfL + 1, '#ff6b5b')
             if (audioRef.current) { audioRef.current.goal(); audioRef.current.crowd() }
           }
           bv.z *= -0.3
@@ -585,8 +683,9 @@ export function GameScene({ inputRef, audioRef }) {
             goalCooldownRef.current = 5
             s.scoreGoal('blue')
             goalShakeRef.current = 0.6
-            if (fxRef.current) { fxRef.current.goalRing(0, PITCH.halfL, '#f5c518'); fxRef.current.burst({ x: 0, y: 1, z: PITCH.halfL - 1, count: 60, color: '#f5c518', speed: 5, up: 4, size: 0.18, life: 1.4 }) }
-            for (const p of players) if (p.team === 'blue') { p.action = 'celebrate'; p.actionTime = 1.8 }
+            goalCamRef.current = 1.6
+            if (fxRef.current) fxRef.current.goalCelebration(0, PITCH.halfL - 1, '#f5c518')
+            for (const p of players) if (p.team === 'blue') setAction(p, 'celebrate')
             if (audioRef.current) { audioRef.current.goal(); audioRef.current.crowd() }
           }
           bv.z *= -0.3
@@ -635,22 +734,27 @@ export function GameScene({ inputRef, audioRef }) {
     if (fxRef.current) {
       trailTimer.current -= dt
       const bs = ballVel.current.length()
-      if (s.phase === 'playing' && bs > 6 && trailTimer.current <= 0) {
-        trailTimer.current = 0.025
-        const col = bs > 12 ? '#f5c518' : '#7fd7ff'
-        fxRef.current.trailPoint(ballPos.x, ballPos.y, ballPos.z, col)
+      if (s.phase === 'playing' && bs > 5.5 && trailTimer.current <= 0) {
+        trailTimer.current = 0.022
+        const col = ballPowerRef.current >= BALL.shotPower + 1.5 ? '#f5c518' : Math.abs(ballCurveRef.current) > 0.2 ? '#8be9ff' : '#7fd7ff'
+        fxRef.current.trailPoint(ballPos.x, ballPos.y, ballPos.z, col, ballCurveRef.current)
       }
-      if (s.phase === 'playing' && inp.sprint && controlledRef.current && Math.random() < 0.3) {
+      if (ballPowerRef.current > 4) ballPowerRef.current *= Math.pow(0.4, dt)
+      if (s.phase === 'playing' && inp.sprint && controlledRef.current && controlledRef.current.speed > 5.5 && Math.random() < 0.45) {
         const c = controlledRef.current
-        fxRef.current.burst({ x: c.pos.x, y: 0.06, z: c.pos.z, count: 2, color: '#7dbf5c', speed: 0.8, up: 0.5, size: 0.09, life: 0.4 })
+        fxRef.current.sprintDust(c.pos.x, c.pos.z)
       }
     }
 
-    const z = cameraZoom || 1
+    goalCamRef.current = Math.max(0, goalCamRef.current - dt)
+    const z = (cameraZoom || 1) * (1 - Math.min(0.18, goalCamRef.current * 0.11))
     goalShakeRef.current = Math.max(0, goalShakeRef.current - dt)
     const shake = goalShakeRef.current > 0 ? goalShakeRef.current * 0.35 : 0
-    camTarget.current.x = lerp(camTarget.current.x, clamp(ballPos.x, -6, 6), 0.06)
-    camTarget.current.z = lerp(camTarget.current.z, clamp(ballPos.z, -8, 8), 0.06)
+    const focus = controlledRef.current ? 0.25 : 0
+    const fxFocus = clamp(ballPos.x * (1 - focus) + (controlledRef.current?.pos.x || 0) * focus, -6, 6)
+    const fzFocus = clamp(ballPos.z * (1 - focus) + (controlledRef.current?.pos.z || 0) * focus, -8, 8)
+    camTarget.current.x = lerp(camTarget.current.x, fxFocus, 0.06)
+    camTarget.current.z = lerp(camTarget.current.z, fzFocus, 0.06)
     const desiredCam = new THREE.Vector3(
       camTarget.current.x + (Math.random() - 0.5) * shake,
       26 * z,
@@ -671,8 +775,8 @@ export function GameScene({ inputRef, audioRef }) {
         intensity={visualPreset === 'day' ? 2.6 : 1.0}
         color={visualPreset === 'day' ? '#fff8e0' : '#8fb0ff'}
         castShadow
-        shadow-mapSize-width={quality === 'high' ? 2048 : 1024}
-        shadow-mapSize-height={quality === 'high' ? 2048 : 1024}
+        shadow-mapSize-width={quality === 'high' ? 1024 : 512}
+        shadow-mapSize-height={quality === 'high' ? 1024 : 512}
         shadow-camera-left={-30}
         shadow-camera-right={30}
         shadow-camera-top={30}
@@ -680,9 +784,9 @@ export function GameScene({ inputRef, audioRef }) {
       />
       <hemisphereLight args={visualPreset === 'day' ? ['#e8f6ff', '#56b03f', 0.85] : ['#3a63b5', '#0d2b16', 0.55]} />
 
-      <Stadium preset={visualPreset} />
+      <Stadium preset={visualPreset} quality={quality} />
       <Ball ballRef={ballRef} />
-      <FXSystem fxRef={fxRef} ballRef={ballRef} />
+      <FXSystem fxRef={fxRef} quality={quality} />
 
       {initialPlayers.map((p) => (
         <Player
@@ -692,6 +796,9 @@ export function GameScene({ inputRef, audioRef }) {
           role={p.role}
           playersRef={playersRef}
           isControlled={p.team === 'blue' && p.id === controlledId}
+          kitPreset={kitPreset}
+          phase={phase}
+          paused={paused}
         />
       ))}
     </>

@@ -8,7 +8,7 @@ Estructura oficial de recursos (`public/assets/`):
 | `animations/` | `idle.glb`, `jog.glb`, `run.glb`, `sprint.glb`, `dribble.glb`, `short_pass.glb`, `long_pass.glb`, `power_shot.glb`, `curved_shot.glb`, `tackle.glb`, `block.glb`, `fall.glb`, `celebrate.glb` | **Pendiente** — se usan animaciones procedurales en `Player.jsx` sincronizadas con el estado del motor |
 | `football/` | `ball_hd.glb` + texturas PBR del balón | **Pendiente** — balón procedural con textura PBR generada en `Ball.jsx` |
 | `stadium/` | `stadium_day.glb`, `stadium_night.glb`, `goals.glb`, `stands.glb` | **Pendiente** — estadio procedural en `Stadium.jsx` |
-| `textures/` | `grass_albedo.jpg`, `grass_normal.jpg`, `grass_roughness.jpg`, `pitch_lines.png`, `ad_liga_oriental.png` | **Pendiente** — texturas procedurales en `Stadium.jsx` |
+| `textures/` | `grass_albedo.jpg`, `grass_normal.jpg`, `grass_roughness.jpg`, `pitch_lines.png`, `ad_liga_oriental.png` | **Pendiente** — texturas procedurales en `stadiumTextures.js` (`grassTexture`, `grassBumpTexture`, `netTexture`, `adTexture`, `glowTexture`) y `Ball.jsx` |
 | `effects/` | `fx_trail.png`, `fx_spark.png`, `fx_dust.png`, `fx_goal.png` | **Pendiente** — FX procedural en `FXSystem.jsx` |
 | `audio/` | `kick.wav`, `whistle.wav`, `goal_fanfare.wav`, `crowd_ambience.wav` | **Pendiente** — audio sintetizado en `AudioManager.js` |
 
@@ -26,4 +26,4 @@ El juego **no referencia archivos inexistentes**: mientras no existan los `.glb`
 
 ## Indumentaria intercambiable
 
-El sistema actual resuelve colores de kit por equipo (`team: blue/red`) y rol (`GK`) desde `constants.js` (`TEAM_BLUE`, `TEAM_RED`). Al incorporar GLB, se aplicarán materiales por slot (`kit`, `shorts`, `socks`, `boots`, `skin`, `hair`) para mantener intercambio de indumentaria.
+El sistema actual resuelve colores de kit por equipo (`team: blue/red`), rol (`GK`) y preset (`clasico`, `dorado`, `noche`) desde `constants.js` (`KIT_PRESETS`, `getKit`) y `store.js` (`kitPreset`, `setKitPreset`). Al incorporar GLB, se aplicarán materiales por slot (`kit`, `shorts`, `socks`, `boots`, `skin`, `hair`) para mantener intercambio de indumentaria.

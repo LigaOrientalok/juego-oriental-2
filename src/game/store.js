@@ -16,7 +16,9 @@ export const useGameStore = create((set) => ({
   visualPreset: 'night', // day | night
   cameraZoom: 1,
   quality: 'high', // high | medium
+  kitPreset: 'clasico', // clasico | dorado | noche
 
+  setKitPreset: (kitPreset) => set({ kitPreset }),
   setPhase: (phase) => set({ phase }),
   setTimeLeft: (timeLeft) => set({ timeLeft }),
   setControlledId: (controlledId) => set({ controlledId }),
