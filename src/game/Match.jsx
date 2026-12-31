@@ -14,6 +14,18 @@ export function Match({ onExit, onRematch }) {
   })
   const audioRef = useRef(null)
   const [audioReady, setAudioReady] = useState(false)
+  const paused = useGameStore((s) => s.paused)
+
+  useEffect(() => {
+    if (paused) {
+      Object.assign(inputRef.current, {
+        up: false, down: false, left: false, right: false,
+        sprint: false, shoot: false, pass: false, switch: false,
+        shootHeld: false, passHeld: false, switchHeld: false,
+        stick: { x: 0, y: 0 },
+      })
+    }
+  }, [paused])
 
   const ensureAudio = useCallback(() => {
     if (!audioRef.current) {
@@ -43,6 +55,17 @@ export function Match({ onExit, onRematch }) {
       if (k === '-' || k === '_') {
         const s = useGameStore.getState()
         s.setCameraZoom(Math.max(0.75, +(s.cameraZoom - 0.1).toFixed(2)))
+      }
+      if (k === 'escape') {
+        const s = useGameStore.getState()
+        if (s.phase !== 'ended') {
+          if (s.menuOpen) s.resumeMatch()
+          else s.openMenu()
+        }
+      }
+      if (k === 'p') {
+        const s = useGameStore.getState()
+        if (s.phase !== 'ended') s.togglePause()
       }
     }
     const up = (e) => {

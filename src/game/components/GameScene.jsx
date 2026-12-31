@@ -43,6 +43,7 @@ export function GameScene({ inputRef, audioRef }) {
   const controlledRef = useRef(null)
 
   const phase = useGameStore((s) => s.phase)
+  const paused = useGameStore((s) => s.paused)
   const kickTick = useGameStore((s) => s.kickTick)
   const controlledId = useGameStore((s) => s.controlledId)
   const visualPreset = useGameStore((s) => s.visualPreset)
@@ -94,7 +95,7 @@ export function GameScene({ inputRef, audioRef }) {
   useEffect(() => {
     const tick = () => {
       const s = useGameStore.getState()
-      if (s.phase === 'playing') {
+      if (s.phase === 'playing' && !s.paused) {
         const next = Math.max(0, s.timeLeft - 1)
         s.setTimeLeft(next)
         if (next <= 0) {
@@ -108,7 +109,7 @@ export function GameScene({ inputRef, audioRef }) {
   }, [audioRef])
 
   useEffect(() => {
-    if (phase === 'goal') {
+    if (phase === 'goal' && !paused) {
       const timer = setTimeout(() => {
         const s = useGameStore.getState()
         kickoffOwnerRef.current = kickoffOwnerRef.current === 'blue' ? 'red' : 'blue'
@@ -116,7 +117,7 @@ export function GameScene({ inputRef, audioRef }) {
       }, 2200)
       return () => clearTimeout(timer)
     }
-  }, [phase])
+  }, [phase, paused])
 
   function kickBall(fromPos, dir, power, lift = 0, fxKind = 'pass', team = 'blue') {
     const v = ballVel.current
@@ -449,6 +450,7 @@ export function GameScene({ inputRef, audioRef }) {
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
     const s = useGameStore.getState()
+    if (s.paused) return
     const players = playersRef.current
     if (!players.length || !ballRef.current) return
     const ballPos = ballRef.current.position

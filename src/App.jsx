@@ -12,6 +12,7 @@ export default function App() {
   const setQuality = useGameStore((s) => s.setQuality)
 
   const startMatch = () => {
+    useGameStore.getState().resetMatch()
     setMatchKey((k) => k + 1)
     setScreen('match')
   }

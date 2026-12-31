@@ -10,6 +10,8 @@ export const useGameStore = create((set) => ({
   goalMessage: null,
   winner: null,
   kickTick: 0,
+  paused: false,
+  menuOpen: false,
   // Visual identity 2.1
   visualPreset: 'night', // day | night
   cameraZoom: 1,
@@ -21,6 +23,11 @@ export const useGameStore = create((set) => ({
   setVisualPreset: (visualPreset) => set({ visualPreset }),
   setCameraZoom: (cameraZoom) => set({ cameraZoom }),
   setQuality: (quality) => set({ quality }),
+  pauseMatch: () => set({ paused: true }),
+  resumeMatch: () => set({ paused: false, menuOpen: false }),
+  togglePause: () => set((s) => ({ paused: !s.paused })),
+  openMenu: () => set({ menuOpen: true }),
+  closeMenu: () => set({ menuOpen: false }),
   scoreGoal: (team) =>
     set((s) => ({
       scoreBlue: s.scoreBlue + (team === 'blue' ? 1 : 0),
@@ -33,7 +40,7 @@ export const useGameStore = create((set) => ({
       let winner = 'draw'
       if (s.scoreBlue > s.scoreRed) winner = 'blue'
       if (s.scoreRed > s.scoreBlue) winner = 'red'
-      return { phase: 'ended', winner }
+      return { phase: 'ended', winner, paused: false, menuOpen: false }
     }),
   resetAfterGoal: () =>
     set((s) => ({
@@ -51,5 +58,7 @@ export const useGameStore = create((set) => ({
       goalMessage: null,
       winner: null,
       kickTick: s.kickTick + 1,
+      paused: false,
+      menuOpen: false,
     })),
 }))

@@ -43,6 +43,15 @@ function DPad({ onChange }) {
 
 export function GameHUD({ onExit, onRematch, inputRef }) {
   const phase = useGameStore((s) => s.phase)
+  const paused = useGameStore((s) => s.paused)
+  const menuOpen = useGameStore((s) => s.menuOpen)
+  const pauseMatch = useGameStore((s) => s.pauseMatch)
+  const resumeMatch = useGameStore((s) => s.resumeMatch)
+  const togglePause = useGameStore((s) => s.togglePause)
+  const openMenu = useGameStore((s) => s.openMenu)
+  const closeMenu = useGameStore((s) => s.closeMenu)
+  const resetMatch = useGameStore((s) => s.resetMatch)
+  const endMatch = useGameStore((s) => s.endMatch)
   const timeLeft = useGameStore((s) => s.timeLeft)
   const scoreBlue = useGameStore((s) => s.scoreBlue)
   const scoreRed = useGameStore((s) => s.scoreRed)
@@ -103,6 +112,46 @@ export function GameHUD({ onExit, onRematch, inputRef }) {
         <span style={zoomLabel}>ZOOM {cameraZoom.toFixed(1)}x</span>
       </div>
 
+      <div style={matchMenuButtonsStyle}>
+        <button
+          style={menuBtnStyle(paused)}
+          onClick={(e) => { togglePause(); e.currentTarget.blur() }}
+          title="Pausar / reanudar (P)"
+        >{paused ? '▶ REANUDAR' : '⏸ PAUSA'}</button>
+        <button
+          style={menuBtnStyle(false)}
+          onClick={(e) => { openMenu(); e.currentTarget.blur() }}
+          title="Menú del partido (ESC)"
+        >☰ MENÚ</button>
+      </div>
+
+      {paused && !menuOpen && phase !== 'ended' && (
+        <div style={pauseBadgeStyle}>PARTIDO EN PAUSA · PRESIONÁ P O ESC</div>
+      )}
+
+      {menuOpen && phase !== 'ended' && (
+        <div style={overlayStyle}>
+          <div style={panelStyle}>
+            <div style={{ color: '#f5c518', fontWeight: 800, letterSpacing: 3, fontSize: 13, marginBottom: 8 }}>MENÚ DEL PARTIDO</div>
+            <div style={{ fontSize: 13, color: '#9fb3d1', marginBottom: 24 }}>
+              ESTADO: <span style={{ color: paused ? '#f5c518' : '#6ee7a0', fontWeight: 800 }}>{paused ? 'PAUSADO' : 'EN JUEGO'}</span>
+              {' · '}{formatTime(timeLeft)}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 260 }}>
+              <button style={btnPrimary} onClick={resumeMatch}>CONTINUAR PARTIDO</button>
+              <button
+                style={paused ? { ...btnSecondary, borderColor: '#f5c518', color: '#f5c518' } : btnSecondary}
+                onClick={pauseMatch}
+                disabled={paused}
+              >{paused ? '✓ PARTIDO PAUSADO' : 'PAUSAR PARTIDO'}</button>
+              <button style={btnSecondary} onClick={resetMatch}>REINICIAR PARTIDO</button>
+              <button style={{ ...btnSecondary, borderColor: 'rgba(214,59,47,0.6)', color: '#ff9b92' }} onClick={endMatch}>TERMINAR PARTIDO</button>
+              <button style={{ ...btnSecondary, border: 'none', color: '#8aa4c8', fontSize: 12, padding: '6px' }} onClick={closeMenu}>CERRAR MENÚ</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {!isMobile && (
         <div style={controlsStyle}>
           <span>WASD mover</span>
@@ -111,6 +160,8 @@ export function GameHUD({ onExit, onRematch, inputRef }) {
           <span>Z / C pasar</span>
           <span>E / Q cambiar</span>
           <span>+ / - zoom</span>
+          <span>P pausa</span>
+          <span>ESC menú</span>
         </div>
       )}
 
@@ -213,6 +264,23 @@ const envToggle = {
   fontWeight: 800, fontSize: 12, letterSpacing: 1, cursor: 'pointer',
 }
 const zoomLabel = { color: '#a9c2e6', fontSize: 11, fontWeight: 700 }
+const matchMenuButtonsStyle = {
+  position: 'absolute', top: 16, right: 16,
+  display: 'flex', gap: 8, pointerEvents: 'auto',
+}
+const menuBtnStyle = (active) => ({
+  background: active ? 'rgba(245,197,24,0.9)' : 'rgba(10,30,61,0.8)',
+  color: active ? '#0a1e3d' : '#f5c518',
+  border: '1px solid rgba(245,197,24,0.5)', borderRadius: 10,
+  padding: '9px 12px', fontSize: 12, fontWeight: 800, letterSpacing: 0.5,
+  cursor: 'pointer',
+})
+const pauseBadgeStyle = {
+  position: 'absolute', top: '34%', left: '50%', transform: 'translateX(-50%)',
+  background: 'rgba(10,30,61,0.92)', border: '2px solid #f5c518',
+  color: '#f5c518', fontWeight: 900, fontSize: 'clamp(16px, 3vw, 28px)',
+  letterSpacing: 3, padding: '14px 30px', borderRadius: 12,
+}
 const goalBannerStyle = {
   position: 'absolute', top: '38%', left: 0, right: 0, display: 'flex', justifyContent: 'center',
   animation: 'goalPop 0.45s cubic-bezier(0.2,1.4,0.4,1)',
@@ -237,10 +305,12 @@ const panelStyle = {
 const btnPrimary = {
   background: 'linear-gradient(180deg, #f9d84a, #f5c518)', color: '#0a1e3d', border: 'none',
   padding: '14px 28px', fontSize: 15, fontWeight: 900, borderRadius: 10, letterSpacing: 1,
+  cursor: 'pointer',
 }
 const btnSecondary = {
   background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.4)',
   padding: '14px 28px', fontSize: 15, fontWeight: 700, borderRadius: 10, letterSpacing: 1,
+  cursor: 'pointer',
 }
 const mobileWrap = {
   position: 'absolute', bottom: 16, left: 16, right: 16,

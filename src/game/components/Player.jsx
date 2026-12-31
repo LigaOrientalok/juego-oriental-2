@@ -26,6 +26,9 @@ export function Player({ playerId, team, role, playersRef, isControlled }) {
   useFrame(() => {
     const p = playersRef.current.find((x) => x.id === playerId)
     if (!p || !group.current) return
+    group.current.position.x = p.pos.x
+    group.current.position.z = p.pos.z
+    group.current.rotation.y = p.rot
     const t = performance.now() * 0.001
     const speed = p.speed
     const moving = speed > 0.25
