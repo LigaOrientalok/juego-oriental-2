@@ -74,9 +74,9 @@ export function Ball({ ballRef }) {
 
   useFrame((_, delta) => {
     if (!ballRef.current || !inner.current) return
-    const vx = ballRef.current.userData.vx || 0
-    const vz = ballRef.current.userData.vz || 0
-    const spin = ballRef.current.userData.spin || 0
+    const vx = Number(ballRef.current.userData.vx) || 0
+    const vz = Number(ballRef.current.userData.vz) || 0
+    const spin = Number(ballRef.current.userData.spin) || 0
     const dt = Math.min(delta, 0.05)
     inner.current.rotation.x += (vz * 0.035 + spin * 0.06) * dt * 60
     inner.current.rotation.z -= vx * 0.035 * dt * 60
@@ -84,6 +84,7 @@ export function Ball({ ballRef }) {
     const h = ballRef.current.position.y
     const s = 1 + Math.max(0, h - BALL.radius) * 0.3
     if (shadow.current) {
+      shadow.current.position.y = -h + 0.02
       shadow.current.scale.set(s, s, s)
       shadow.current.material.opacity = Math.max(0.05, 0.28 - Math.max(0, h - BALL.radius) * 0.06)
     }

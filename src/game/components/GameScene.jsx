@@ -151,19 +151,27 @@ export function GameScene({ inputRef, audioRef }) {
 
   function kickBall(fromPos, dir, power, lift = 0, fxKind = 'pass', team = 'blue', spin = 0) {
     const v = ballVel.current
-    const n = dir.clone()
+    const n = dir.clone ? dir.clone() : new THREE.Vector3(dir.x || 0, 0, dir.z || 0)
     n.y = 0
-    if (n.lengthSq() < 0.0001) n.set(0, 0, 1)
+    if (!Number.isFinite(n.x) || !Number.isFinite(n.z) || n.lengthSq() < 0.0001) n.set(0, 0, 1)
     n.normalize()
-    v.copy(n).multiplyScalar(power)
-    v.y = lift
-    ballPowerRef.current = power
-    ballCurveRef.current = spin
+    const safePower = Number.isFinite(power) ? power : BALL.passPower
+    const safeLift = Number.isFinite(lift) ? lift : 0
+    const safeSpin = Number.isFinite(spin) ? spin : 0
+    v.copy(n).multiplyScalar(safePower)
+    v.y = safeLift
+    ballPowerRef.current = safePower
+    ballCurveRef.current = safeSpin
     if (ballRef.current) {
-      ballRef.current.position.x = fromPos.x + n.x * 0.8
-      ballRef.current.position.z = fromPos.z + n.z * 0.8
-      ballRef.current.position.y = Math.max(BALL.radius, ballRef.current.position.y)
-      ballRef.current.userData.spin = spin
+      const bx = (Number(fromPos.x) || 0) + n.x * 0.8
+      const bz = (Number(fromPos.z) || 0) + n.z * 0.8
+      ballRef.current.position.x = clamp(bx, -PITCH.halfW + BALL.radius, PITCH.halfW - BALL.radius)
+      ballRef.current.position.z = clamp(bz, -PITCH.halfL + BALL.radius, PITCH.halfL - BALL.radius)
+      ballRef.current.position.y = Math.max(BALL.radius, Number(ballRef.current.position.y) || BALL.radius)
+      ballRef.current.userData.spin = safeSpin
+      ballRef.current.userData.vx = v.x
+      ballRef.current.userData.vz = v.z
+      ballRef.current.visible = true
     }
     if (fxRef.current) {
       const accent = team === 'blue' ? '#6ec1ff' : '#ff8b7b'
@@ -281,7 +289,7 @@ export function GameScene({ inputRef, audioRef }) {
       }
       if (dBall < 1.2 && goalCooldownRef.current <= 0) {
         const dir = new THREE.Vector3((Math.random() - 0.5) * 0.6, 0, goalDir).normalize()
-        kickBall(p.pos, dir, BALL.passPower + 2, 1.5, 0.2, 'long_pass', p.team)
+        kickBall(p.pos, dir, BALL.passPower + 2, 1.5, 'long_pass', p.team)
         setAction(p, 'long_pass')
       }
       p.action = p.speed > 0.3 ? 'run' : 'idle'
@@ -626,6 +634,13 @@ export function GameScene({ inputRef, audioRef }) {
       }
 
       const bv = ballVel.current
+      if (!Number.isFinite(ballPos.x) || !Number.isFinite(ballPos.y) || !Number.isFinite(ballPos.z) ||
+          !Number.isFinite(bv.x) || !Number.isFinite(bv.y) || !Number.isFinite(bv.z)) {
+        ballPos.set(0, BALL.radius, 0)
+        bv.set(0, 0, 0)
+        ballCurveRef.current = 0
+        ballPowerRef.current = 0
+      }
       ballPos.x += bv.x * dt
       ballPos.y += bv.y * dt
       ballPos.z += bv.z * dt
@@ -638,6 +653,10 @@ export function GameScene({ inputRef, audioRef }) {
         ballCurveRef.current *= Math.pow(0.35, dt)
         if (ballRef.current) ballRef.current.userData.spin = ballCurveRef.current
       }
+      ballPos.x = clamp(ballPos.x, -PITCH.halfW - 1, PITCH.halfW + 1)
+      ballPos.z = clamp(ballPos.z, -PITCH.halfL - 1, PITCH.halfL + 1)
+      ballPos.y = clamp(ballPos.y, BALL.radius, 8)
+      ballRef.current.visible = true
       ballRef.current.userData.vx = bv.x
       ballRef.current.userData.vz = bv.z
 
